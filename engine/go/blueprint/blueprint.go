@@ -354,6 +354,30 @@ func (i *GraphInstance) clearVariables() {
 	i.variableMu.Unlock()
 }
 
+// SetLoadPaths 重新指定后续热加载读取的节点定义目录和蓝图目录，供配置目录整体切换后指向新目录。
+//
+// 本方法只修改目录记录，不加载蓝图；之后调用 HotReload 才会从新目录读取并替换图池。
+// 目录记录与加载不是原子的：HotReload 失败时目录记录不会回退，仍指向新目录（图池保持不变），
+// 需要回到旧目录时由调用方再次调用本方法设回。任一目录为空时不生效，避免把热加载变成空操作。
+func (b *Blueprint) SetLoadPaths(execDefFilePath string, graphFilePath string) {
+	// 步骤：目录必须成对非空，任一为空会让后续热加载读不到任何文件
+	if execDefFilePath == "" || graphFilePath == "" {
+		return
+	}
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	b.execDefPath = execDefFilePath
+	b.graphPath = graphFilePath
+}
+
+// GetLoadPaths 返回当前热加载沿用的节点定义目录与蓝图目录，即 Init 或 SetLoadPaths 最近一次设置的值。
+// 供宿主打日志追踪热加载实际读取的目录，不改变任何状态。
+func (b *Blueprint) GetLoadPaths() (string, string) {
+	b.mu.RLock()
+	defer b.mu.RUnlock()
+	return b.execDefPath, b.graphPath
+}
+
 // prepareHotReload 在调用方协程中重新读取节点定义和蓝图文件，并编译为可应用的热加载计划。
 //
 // 该阶段不替换当前运行中的蓝图；只有应用返回计划时才会短锁替换关键指针。
