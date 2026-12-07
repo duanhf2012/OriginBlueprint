@@ -14,6 +14,7 @@ import { describeEntryBinding, entryBindingCandidateGroups, isEntryOutputConnect
 import { refreshNodePortStates } from './portVisualState'
 import { pathIntersectsRect, rectsIntersect, type Rect } from './selectionGeometry'
 import { execOutputReplacementIds } from './connectionPolicy'
+import { alignLegacyPorts } from './legacyPortSync'
 import { normalizeNodeInputDefault, type ConnectionSnapshot, type FunctionNodeMetadata, type FunctionSignature, type GraphDocument, type GraphSnapshot, type GraphVariable, type GraphVariableGroup, type GroupSnapshot, type CommentSnapshot, type MacroRefBoundary, type MacroRefSnapshot, type LegacyGraphState, type NodeProperties, type NodeSnapshot, type RestoreLossReport } from './document'
 import { splitSnapshotForPersistence, snapshotHasMacroRef, type MacroMirrorPayload, type MacroMirrorSite } from './macroRefs'
 import { buildRestorePlan, normalizeDynamicOutputCount } from './restorePlan'
@@ -878,11 +879,20 @@ export async function createBlueprintEditor(container: HTMLElement, callbacks: C
   }
 
   function legacyInputsForSnapshot(node: BlueprintNode) {
-    return node.legacyInputs ?? (shouldSnapshotLegacyPorts(node) ? legacyPortsFromNodePorts(node.inputs) : undefined)
+    return legacyPortsForSnapshot(node, node.legacyInputs, node.inputs)
   }
 
   function legacyOutputsForSnapshot(node: BlueprintNode) {
-    return node.legacyOutputs ?? (shouldSnapshotLegacyPorts(node) ? legacyPortsFromNodePorts(node.outputs) : undefined)
+    return legacyPortsForSnapshot(node, node.legacyOutputs, node.outputs)
+  }
+
+  // legacyPortsForSnapshot 计算写进快照的端口清单（引擎与校验只认这份清单）。
+  // 自定义结点（nodes 目录 JSON 定义）把保存的清单与当前渲染端口对齐：定义新增端口后，
+  // 既有蓝图里的旧实例不再缺项，新端口可连线、保存出的文件可加载。
+  // 其余结点沿用原规则：有保存的清单就原样回写，没有则按当前端口生成。
+  function legacyPortsForSnapshot(node: BlueprintNode, stored: BlueprintNode['legacyInputs'], ports: Record<string, SnapshotPort>) {
+    if (String(node.typeId ?? '').startsWith('origin.custom.')) return alignLegacyPorts(stored ?? [], legacyPortsFromNodePorts(ports))
+    return stored ?? (shouldSnapshotLegacyPorts(node) ? legacyPortsFromNodePorts(ports) : undefined)
   }
 
   function functionPropertiesForSnapshot(node: BlueprintNode): Pick<NodeProperties, 'functionRole' | 'functionId' | 'functionName' | 'functionSource' | 'functionSignature'> {

@@ -40,4 +40,14 @@ const snapshotBody = findFunctionBody(source, 'snapshot')
 assert(snapshotBody.includes('legacyInputs: legacyInputsForSnapshot(node)'), 'snapshot must serialize legacyInputs')
 assert(snapshotBody.includes('legacyOutputs: legacyOutputsForSnapshot(node)'), 'snapshot must serialize legacyOutputs')
 
+// 结点定义新增端口后，既有蓝图里的旧实例带着旧清单：快照必须把清单与当前定义渲染出的端口对齐，
+// 否则新端口连线上报“端口不存在”，保存出的文件因 values 有新端口而清单没有，引擎无法加载。
+const inputsForSnapshotBody = findFunctionBody(source, 'legacyInputsForSnapshot')
+const outputsForSnapshotBody = findFunctionBody(source, 'legacyOutputsForSnapshot')
+const portsForSnapshotBody = findFunctionBody(source, 'legacyPortsForSnapshot')
+assert(inputsForSnapshotBody.includes('legacyPortsForSnapshot(node, node.legacyInputs, node.inputs)'), 'input snapshots must go through the shared legacy port rule')
+assert(outputsForSnapshotBody.includes('legacyPortsForSnapshot(node, node.legacyOutputs, node.outputs)'), 'output snapshots must go through the shared legacy port rule')
+assert(portsForSnapshotBody.includes("startsWith('origin.custom.')") && portsForSnapshotBody.includes('alignLegacyPorts(stored ?? [], legacyPortsFromNodePorts(ports))'), 'custom node snapshots must align the persisted port list with the ports rendered from the current definition')
+assert(portsForSnapshotBody.includes('return stored ?? (shouldSnapshotLegacyPorts(node) ? legacyPortsFromNodePorts(ports) : undefined)'), 'other node kinds must keep writing their persisted port list unchanged')
+
 console.log('legacyPropertyPreservation tests passed')
